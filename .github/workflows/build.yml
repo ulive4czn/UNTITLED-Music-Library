@@ -1,0 +1,40 @@
+name: Build UNTITLED Setup
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'UNTITLED_GitHub_Builder.zip'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract project
+        shell: pwsh
+        run: Expand-Archive -Path UNTITLED_GitHub_Builder.zip -DestinationPath project -Force
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install dependencies
+        run: python -m pip install pyinstaller pillow pygame-ce
+      - name: Build app
+        working-directory: project
+        run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name "UNTITLED Music Library" --collect-all PIL --collect-all pygame untitled_music_library.py
+      - name: Install Inno Setup
+        run: choco install innosetup --yes --no-progress
+      - name: Build installer
+        shell: pwsh
+        working-directory: project
+        run: |
+          $paths = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe")
+          $iscc = $paths | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) { throw 'Inno Setup compiler not found' }
+          & $iscc UNTITLED.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: UNTITLED-Windows-Setup
+          path: project/installer/UNTITLED Setup.exe
+          if-no-files-found: error
